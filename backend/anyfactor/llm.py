@@ -21,10 +21,8 @@ _llm_http = requests.Session()
 Extraction = NumericExtraction | ScoreExtraction
 
 _SYSTEM_EXTRACT = (
-    "You extract facts ONLY from the provided SEC filing excerpts. "
-    "Do not use outside knowledge or the web. "
-    "If the excerpts do not contain the answer, return null fields. "
-    "Return valid JSON only."
+    "Extract only from the filing excerpts. Do not use outside knowledge. "
+    "If the answer is not there, return nulls. Return JSON only."
 )
 
 
@@ -84,29 +82,9 @@ def extract_from_prepared(
 def _extract_numeric(feature: str, form_type: str, context: str) -> NumericExtraction:
     period = "annual" if form_type == "10-K" else "quarterly"
     synonyms = ", ".join(feature_synonyms(feature)[:8])
-    user = f"""Feature to extract: "{feature}"
-Synonyms to consider: {synonyms}
-Form: {form_type}
-Period type wanted: {period}
-
-Rules:
-- Use ONLY the excerpts below.
-- Use the MOST RECENT reporting period column; ignore prior-year comparatives.
-- Convert M/B/K abbreviations to full numbers (scale applied into value).
-- Prefer consolidated totals over segment breakouts unless asked for a segment.
-- If not clearly present, return nulls.
-
-Return JSON:
-{{
-  "value": <number|null>,
-  "unit": <"USD"|"shares"|"count"|string|null>,
-  "scale": <1|1000|1000000|...>,
-  "period_end": <YYYY-MM-DD|null>,
-  "statement": <string|null>,
-  "label_matched": <string|null>,
-  "quote": <short verbatim excerpt|null>,
-  "confidence": <0-1>
-}}
+    user = f"""Extract "{feature}" from this {form_type}. Related terms: {synonyms}.
+Period: {period}. Use only the excerpts. Use the latest period, not a prior-year column. Prefer the consolidated total over a segment. A prose statement of the figure counts, not only a table. Expand M/B/K into full numbers. If it is absent, use nulls.
+{{"value": <number|null>, "unit": <string|null>, "scale": <number|null>, "period_end": <YYYY-MM-DD|null>, "statement": <string|null>, "label_matched": <string|null>, "quote": <verbatim excerpt|null>, "confidence": <0-1>}}
 
 Excerpts:
 {context}
@@ -122,7 +100,7 @@ Excerpts:
     if value is not None and scale not in (0, 1, None):
         # If model returned unscaled display number with scale hint, apply it.
         # Heuristic: only apply when |value| looks like a short display figure.
-        if abs(value) < 1_000_000 and scale >= 1000:
+        if abs(value) < 10_000 and scale >= 1000:
             value *= scale
 
     quote = _clean_str(data.get("quote"))
@@ -150,18 +128,9 @@ Excerpts:
 
 def _extract_qualitative(feature: str, context: str) -> ScoreExtraction:
     synonyms = ", ".join(feature_synonyms(feature)[:8])
-    user = f"""Assess "{feature}" using ONLY the excerpts.
-Related terms: {synonyms}
-
-Return JSON:
-{{
-  "score": <1-10|null>,
-  "evidence": <brief facts|null>,
-  "quote": <short verbatim excerpt|null>,
-  "confidence": <0-1>
-}}
-Score guide: 1-2=none, 3-4=minor, 5-6=moderate, 7-8=significant, 9-10=core.
-If no relevant evidence, all fields null.
+    user = f"""Score "{feature}" from 1 to 10 using only the excerpts. Related terms: {synonyms}.
+1-2 none, 3-4 minor, 5-6 moderate, 7-8 significant, 9-10 core. If there is no evidence, use nulls. Include a short verbatim quote when you score.
+{{"score": <1-10|null>, "evidence": <string|null>, "quote": <verbatim excerpt|null>, "confidence": <0-1>}}
 
 Excerpts:
 {context}
@@ -204,7 +173,7 @@ def _chat(*, system: str, user: str, max_tokens: int) -> str:
     endpoint = get_settings().llm
     if not endpoint.base_url or not endpoint.model:
         raise RuntimeError(
-            "No LLM configured. Set LLM_PROVIDER=gemini and GEMINI_API_KEY, "
+            "No LLM configured. Set LLM_PROVIDER and that provider's API key, "
             "or LLM_BASE_URL + LLM_MODEL + LLM_API_KEY for any OpenAI-compatible API."
         )
     if endpoint.provider != "ollama" and not endpoint.api_key:

@@ -43,10 +43,15 @@ def retrieve_passages(
 
     terms = [t.lower() for t in feature_synonyms(feature)]
     term_res = [re.compile(rf"\b{re.escape(t)}\b", re.I) for t in terms if len(t) >= 2]
+    near_number = [
+        re.compile(rf"(?:\b{re.escape(t)}\b.{{0,60}}\d|\d.{{0,60}}\b{re.escape(t)}\b)", re.I)
+        for t in terms
+        if len(t) >= 2
+    ]
 
     ranked: list[RankedPassage] = []
     for passage in passages:
-        score = _score(passage, term_res, feature_kind)
+        score = _score(passage, term_res, near_number, feature_kind)
         if score > 0:
             ranked.append(RankedPassage(passage=passage, score=score))
 
@@ -94,7 +99,12 @@ def format_context(passages: list[Passage]) -> str:
     return "\n\n----\n\n".join(blocks)
 
 
-def _score(passage: Passage, term_res: list[re.Pattern[str]], kind: FeatureKind) -> float:
+def _score(
+    passage: Passage,
+    term_res: list[re.Pattern[str]],
+    near_number: list[re.Pattern[str]],
+    kind: FeatureKind,
+) -> float:
     text = passage.text
     lowered = text.lower()
     score = 0.0
@@ -104,9 +114,11 @@ def _score(passage: Passage, term_res: list[re.Pattern[str]], kind: FeatureKind)
         if hits:
             score += min(12.0, 3.0 * len(hits))
 
-    # Light token presence for multi-word features
     if not score:
         return 0.0
+
+    if any(cre.search(text) for cre in near_number):
+        score += 20.0
 
     item_key = passage.section_id.replace("Item ", "").upper()
     boosts = _QUAL_SECTION_BOOST if kind is FeatureKind.QUALITATIVE else _NUMERIC_SECTION_BOOST
@@ -117,6 +129,5 @@ def _score(passage: Passage, term_res: list[re.Pattern[str]], kind: FeatureKind)
     if passage.kind == "section" and kind is FeatureKind.QUALITATIVE:
         score += 2.0
 
-    # Mild preference for denser matches
     score += min(3.0, lowered.count("$") * 0.05)
     return score

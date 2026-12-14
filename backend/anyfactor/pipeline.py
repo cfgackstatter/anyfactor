@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Iterator
 
 from anyfactor.config import get_settings
+from anyfactor.documents import PreparedFiling, fetch_and_prepare
 from anyfactor.llm import classify_feature, extract_from_prepared
 from anyfactor.metrics import resolve_xbrl_tags
 from anyfactor.models import (
@@ -17,7 +18,6 @@ from anyfactor.models import (
     NumericExtraction,
     ScoreExtraction,
 )
-from anyfactor.documents import PreparedFiling, fetch_and_prepare
 from anyfactor.edgar import get_filing_urls, ticker_to_cik
 from anyfactor.xbrl import lookup_xbrl_value
 

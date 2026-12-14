@@ -31,13 +31,12 @@ def _first_env(*names: str) -> str:
 LLM_PRESETS: dict[str, tuple[str, str]] = {
     "gemini": (
         "https://generativelanguage.googleapis.com/v1beta/openai",
-        "gemini-2.5-flash",
+        "gemini-3.5-flash-lite",
     ),
     "openai": ("https://api.openai.com/v1", "gpt-4.1-mini"),
     "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
     "openrouter": ("https://openrouter.ai/api/v1", "google/gemini-2.5-flash"),
-    "perplexity": ("https://api.perplexity.ai", "sonar"),
-    "ollama": ("http://127.0.0.1:11434/v1", "llama3.2"),
+    "ollama": ("http://127.0.0.1:11434/v1", "qwen3:8b"),
 }
 
 
@@ -54,8 +53,6 @@ def detect_llm_provider() -> str:
         return "groq"
     if _first_env("OPENROUTER_API_KEY"):
         return "openrouter"
-    if _first_env("PERPLEXITY_API_KEY"):
-        return "perplexity"
     if os.getenv("LLM_BASE_URL", "").strip():
         return "custom"
     return "ollama"
@@ -81,7 +78,6 @@ def resolve_llm() -> LlmEndpoint:
         "OPENAI_API_KEY",
         "GROQ_API_KEY",
         "OPENROUTER_API_KEY",
-        "PERPLEXITY_API_KEY",
     )
     if provider == "ollama" and not api_key:
         api_key = "ollama"
