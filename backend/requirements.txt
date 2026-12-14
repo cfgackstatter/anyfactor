@@ -3,6 +3,6 @@ flask-cors==6.0.5
 flask-limiter==4.1.1
 requests==2.34.2
 beautifulsoup4==4.15.0
-lxml==6.1.1
-python-dotenv==1.2.2
-perplexityai==0.43.3
+lxml==6.2.1
+python-dotenv==1.2.4
+perplexityai==0.51.0
