@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import requests
 from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 
-from http_client import get_session
+from anyfactor.http import get_session
 
 logger = logging.getLogger(__name__)
 
@@ -156,8 +156,3 @@ def fetch_and_prepare(url: str) -> PreparedFiling | None:
     if not html:
         return None
     return prepare_filing(html)
-
-
-# Back-compat helpers used by older call sites / tests
-def prepare_for_llm(html: str) -> str:
-    return clean_html(html)

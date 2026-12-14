@@ -6,7 +6,7 @@ import threading
 
 import requests
 
-from config import get_settings
+from anyfactor.config import get_settings
 
 _lock = threading.Lock()
 _session: requests.Session | None = None

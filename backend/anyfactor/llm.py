@@ -1,23 +1,22 @@
-"""Closed-document LLM classification and extraction (Perplexity and/or Ollama)."""
+"""Closed-document extraction through any OpenAI-compatible chat API."""
 
 from __future__ import annotations
 
 import json
 import logging
 import re
-from functools import lru_cache
 from typing import Any
 
 import requests
-from perplexity import Perplexity
 
-from config import get_settings
-from metrics import feature_synonyms, heuristic_feature_kind
-from models import FeatureKind, NumericExtraction, ScoreExtraction
-from parse import Passage, PreparedFiling
-from retrieve import format_context, retrieve_passages
+from anyfactor.config import get_settings
+from anyfactor.documents import PreparedFiling
+from anyfactor.metrics import feature_synonyms, heuristic_feature_kind
+from anyfactor.models import FeatureKind, NumericExtraction, ScoreExtraction
+from anyfactor.retrieve import format_context, retrieve_passages
 
 logger = logging.getLogger(__name__)
+_llm_http = requests.Session()
 
 Extraction = NumericExtraction | ScoreExtraction
 
@@ -29,14 +28,6 @@ _SYSTEM_EXTRACT = (
 )
 
 
-@lru_cache(maxsize=1)
-def _perplexity() -> Perplexity | None:
-    key = get_settings().perplexity_api_key
-    if not key:
-        return None
-    return Perplexity(api_key=key)
-
-
 def classify_feature(feature_name: str) -> FeatureKind:
     hinted = heuristic_feature_kind(feature_name)
     if hinted == "qualitative":
@@ -45,7 +36,7 @@ def classify_feature(feature_name: str) -> FeatureKind:
         return FeatureKind.NUMERIC
 
     prompt = (
-        'Classify this feature as NUMERIC or QUALITATIVE.\n'
+        "Classify this feature as NUMERIC or QUALITATIVE.\n"
         "NUMERIC = measurable quantity in filings/financials.\n"
         "QUALITATIVE = descriptive assessment without a specific number.\n"
         f'Feature: "{feature_name}"\n'
@@ -86,16 +77,11 @@ def extract_from_prepared(
     )
 
     if feature_kind is FeatureKind.NUMERIC:
-        return _extract_numeric(feature_name, form_type, context, passages)
+        return _extract_numeric(feature_name, form_type, context)
     return _extract_qualitative(feature_name, context)
 
 
-def _extract_numeric(
-    feature: str,
-    form_type: str,
-    context: str,
-    passages: list[Passage],
-) -> NumericExtraction:
+def _extract_numeric(feature: str, form_type: str, context: str) -> NumericExtraction:
     period = "annual" if form_type == "10-K" else "quarterly"
     synonyms = ", ".join(feature_synonyms(feature)[:8])
     user = f"""Feature to extract: "{feature}"
@@ -212,59 +198,62 @@ Excerpts:
     )
 
 
+
 def _chat(*, system: str, user: str, max_tokens: int) -> str:
-    settings = get_settings()
-    provider = settings.llm_provider
+    """POST /chat/completions on the configured OpenAI-compatible endpoint."""
+    endpoint = get_settings().llm
+    if not endpoint.base_url or not endpoint.model:
+        raise RuntimeError(
+            "No LLM configured. Set LLM_PROVIDER=gemini and GEMINI_API_KEY, "
+            "or LLM_BASE_URL + LLM_MODEL + LLM_API_KEY for any OpenAI-compatible API."
+        )
+    if endpoint.provider != "ollama" and not endpoint.api_key:
+        raise RuntimeError(
+            f"Missing API key for LLM provider '{endpoint.provider}'. "
+            "Set LLM_API_KEY or the provider key (GEMINI_API_KEY, OPENAI_API_KEY, ...)."
+        )
 
-    if provider == "ollama" or (provider == "auto" and settings.ollama_base_url and not settings.perplexity_api_key):
-        return _chat_ollama(system=system, user=user, max_tokens=max_tokens)
-
-    if provider in {"perplexity", "auto"}:
-        text = _chat_perplexity(system=system, user=user, max_tokens=max_tokens)
-        if text is not None:
-            return text
-
-    if settings.ollama_base_url:
-        return _chat_ollama(system=system, user=user, max_tokens=max_tokens)
-
-    raise RuntimeError("No LLM provider available (set PERPLEXITY_API_KEY or OLLAMA_BASE_URL)")
-
-
-def _chat_perplexity(*, system: str, user: str, max_tokens: int) -> str | None:
-    client = _perplexity()
-    if client is None:
-        return None
-    settings = get_settings()
-    # sonar models may still browse; instructions forbid it. Prefer configured model.
-    response = client.chat.completions.create(
-        model=settings.perplexity_model,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        temperature=0.0,
-        max_tokens=max(16, max_tokens),
-        top_p=1.0,
-    )
-    return _choice_text(response)
-
-
-def _chat_ollama(*, system: str, user: str, max_tokens: int) -> str:
-    settings = get_settings()
-    url = settings.ollama_base_url.rstrip("/") + "/api/chat"
+    url = endpoint.base_url + "/chat/completions"
     payload = {
-        "model": settings.ollama_model,
-        "stream": False,
-        "options": {"temperature": 0, "num_predict": max_tokens},
+        "model": endpoint.model,
+        "temperature": 0,
+        "max_tokens": max(16, max_tokens),
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
     }
-    resp = requests.post(url, json=payload, timeout=180)
-    resp.raise_for_status()
-    data = resp.json()
-    return str((data.get("message") or {}).get("content") or "")
+    response = _llm_http.post(
+        url,
+        json=payload,
+        headers={
+            "Authorization": f"Bearer {endpoint.api_key}",
+            "Content-Type": "application/json",
+        },
+        timeout=180,
+    )
+    if response.status_code >= 400:
+        detail = response.text[:300]
+        raise RuntimeError(f"LLM request failed ({response.status_code}): {detail}")
+    data = response.json()
+    return _message_text(data)
+
+
+def _message_text(data: dict[str, Any]) -> str:
+    choices = data.get("choices") or []
+    if not choices:
+        return ""
+    message = (choices[0] or {}).get("message") or {}
+    content = message.get("content")
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict):
+                parts.append(str(item.get("text") or item.get("content") or ""))
+            else:
+                parts.append(str(item))
+        return "".join(parts)
+    return str(content or "")
 
 
 def _parse_json(response: str) -> dict[str, Any]:
@@ -281,20 +270,6 @@ def _parse_json(response: str) -> dict[str, Any]:
         return parsed if isinstance(parsed, dict) else {}
     except json.JSONDecodeError:
         return {}
-
-
-def _choice_text(response: Any) -> str:
-    choices = getattr(response, "choices", None) or []
-    if not choices:
-        return ""
-    choice = choices[0]
-    message = choice.get("message") if isinstance(choice, dict) else getattr(choice, "message", None)
-    if message is None:
-        return ""
-    content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
-    if isinstance(content, list):
-        return "".join(getattr(item, "text", str(item)) for item in content)
-    return str(content or "")
 
 
 def _to_float(value: Any) -> float | None:
@@ -316,10 +291,10 @@ def _clean_str(value: Any) -> str | None:
 
 
 def _quote_in_context(quote: str, context: str) -> bool:
-    q = re.sub(r"\s+", " ", quote).strip().lower()
-    c = re.sub(r"\s+", " ", context).lower()
-    if len(q) < 8:
-        return q in c
-    # Allow minor whitespace/punctuation drift: check a significant substring
-    core = q[:80]
-    return core in c
+    normalized_quote = re.sub(r"\s+", " ", quote).strip().lower()
+    normalized_context = re.sub(r"\s+", " ", context).lower()
+    if len(normalized_quote) < 8:
+        return normalized_quote in normalized_context
+    return normalized_quote[:80] in normalized_context
+
+

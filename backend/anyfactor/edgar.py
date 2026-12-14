@@ -8,9 +8,9 @@ from typing import Iterable
 
 import requests
 
-from config import get_settings
-from http_client import get_session
-from models import Filing
+from anyfactor.config import get_settings
+from anyfactor.http import get_session
+from anyfactor.models import Filing
 
 logger = logging.getLogger(__name__)
 

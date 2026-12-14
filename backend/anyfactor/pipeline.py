@@ -6,10 +6,10 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Iterator
 
-from config import get_settings
-from llm import classify_feature, extract_from_prepared
-from metrics import resolve_xbrl_tags
-from models import (
+from anyfactor.config import get_settings
+from anyfactor.llm import classify_feature, extract_from_prepared
+from anyfactor.metrics import resolve_xbrl_tags
+from anyfactor.models import (
     ExtractRequest,
     ExtractResult,
     FeatureKind,
@@ -17,9 +17,9 @@ from models import (
     NumericExtraction,
     ScoreExtraction,
 )
-from parse import PreparedFiling, fetch_and_prepare
-from sec import get_filing_urls, ticker_to_cik
-from xbrl import lookup_xbrl_value
+from anyfactor.documents import PreparedFiling, fetch_and_prepare
+from anyfactor.edgar import get_filing_urls, ticker_to_cik
+from anyfactor.xbrl import lookup_xbrl_value
 
 logger = logging.getLogger(__name__)
 

@@ -17,7 +17,7 @@ PY          := python3
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install install-backend install-frontend env backend frontend dev clean
+.PHONY: help install install-backend install-frontend env backend frontend dev docker clean
 
 help: ## Show available targets
 	@echo "AnyFactor"
@@ -47,10 +47,7 @@ env: ## Copy .env.example files if missing (does not overwrite)
 		echo "backend/.env already exists"; \
 	fi
 	@if [ ! -f "$(FRONTEND)/.env" ]; then \
-		printf '%s\n' \
-			'REACT_APP_API_URL=http://localhost:5000' \
-			'REACT_APP_EXTRACT_API_KEY=' \
-			> "$(FRONTEND)/.env"; \
+		cp "$(FRONTEND)/.env.example" "$(FRONTEND)/.env"; \
 		echo "Created frontend/.env — set REACT_APP_EXTRACT_API_KEY to match EXTRACT_API_KEY"; \
 	else \
 		echo "frontend/.env already exists"; \
@@ -58,7 +55,10 @@ env: ## Copy .env.example files if missing (does not overwrite)
 
 backend: ## Run Flask API (http://127.0.0.1:5000)
 	@test -x "$(PYTHON)" || (echo "Missing venv. Run: make install-backend" && exit 1)
-	cd "$(BACKEND)" && "$(PYTHON)" app.py
+	cd "$(BACKEND)" && "$(PYTHON)" -m anyfactor
+
+docker: ## Run the API in Docker (reads backend/.env)
+	docker compose up --build
 
 frontend: ## Run React dev server (http://localhost:3000)
 	cd "$(FRONTEND)" && npm start

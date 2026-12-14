@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from metrics import feature_synonyms
-from models import FeatureKind
-from parse import Passage
+from anyfactor.metrics import feature_synonyms
+from anyfactor.models import FeatureKind
+from anyfactor.documents import Passage
 
 # Preferred sections by feature kind / topic.
 _NUMERIC_SECTION_BOOST = {

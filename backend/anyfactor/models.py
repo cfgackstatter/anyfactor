@@ -65,19 +65,6 @@ class NumericExtraction:
     confidence: float | None = None
     source: str = "llm"
 
-    @property
-    def kind(self) -> str:
-        return "numeric"
-
-    # Back-compat aliases used by older helpers
-    @property
-    def annual(self) -> float | None:
-        return self.value if self.period_type == "annual" else None
-
-    @property
-    def quarterly(self) -> float | None:
-        return self.value if self.period_type == "quarterly" else None
-
 
 @dataclass
 class ScoreExtraction:
@@ -86,10 +73,6 @@ class ScoreExtraction:
     quote: str | None = None
     confidence: float | None = None
     source: str = "llm"
-
-    @property
-    def kind(self) -> str:
-        return "score"
 
 
 @dataclass

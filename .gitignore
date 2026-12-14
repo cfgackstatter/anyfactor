@@ -26,11 +26,11 @@ frontend/npm-debug.log*
 frontend/yarn-debug.log*
 frontend/yarn-error.log*
 
-# IDE
-.vscode/*
-!.vscode/settings.json
-!.vscode/extensions.json
+# IDE / agent metadata (local only)
+.vscode/
 .idea/
+.claude/
+.cursor/
 *.swp
 *.swo
 *~

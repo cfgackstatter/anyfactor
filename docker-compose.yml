@@ -1,0 +1,9 @@
+services:
+  api:
+    build: .
+    ports:
+      - "5000:5000"
+    env_file:
+      - backend/.env
+    environment:
+      FRONTEND_ORIGINS: http://localhost:3000

@@ -10,9 +10,9 @@ from typing import Any
 
 import requests
 
-from config import get_settings
-from http_client import get_session
-from metrics import TagCandidate, resolve_xbrl_tags
+from anyfactor.config import get_settings
+from anyfactor.http import get_session
+from anyfactor.metrics import TagCandidate, resolve_xbrl_tags
 
 logger = logging.getLogger(__name__)
 
