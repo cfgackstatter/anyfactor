@@ -6,7 +6,7 @@ Standard metrics such as revenue, book value, and R&D are read from SEC XBRL. An
 
 ## Run it locally
 
-Requirements: Python 3.11+, Node.js 18+.
+Requirements: Python 3.14 (the `python3` that ships with current Ubuntu), Node.js 18+. `make install` builds `backend/venv` with that interpreter. If you upgrade Ubuntu and `python3` changes, delete `backend/venv` and run `make install` again.
 
 ```bash
 make install

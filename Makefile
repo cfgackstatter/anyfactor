@@ -27,14 +27,18 @@ help: ## Show available targets
 
 install: install-backend install-frontend ## Create venv + install backend & frontend deps
 
-install-backend: ## Create backend/venv and pip install requirements
-	@if [ ! -x "$(PYTHON)" ]; then \
-		echo "Creating virtualenv at $(VENV)"; \
+install-backend: ## Create backend/venv for the current python3 and install requirements
+	@sys="$$($(PY) -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"; \
+	venv=""; \
+	if [ -x "$(PYTHON)" ]; then venv="$$($(PYTHON) -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"; fi; \
+	if [ "$$sys" != "$$venv" ]; then \
+		echo "Recreating virtualenv for Python $$sys (was $${venv:-missing})"; \
+		rm -rf "$(VENV)"; \
 		$(PY) -m venv "$(VENV)"; \
 	fi
 	"$(PIP)" install --upgrade pip
 	"$(PIP)" install -r "$(BACKEND)/requirements.txt"
-	@echo "Backend ready → $(PYTHON)"
+	@echo "Backend ready → $$($(PYTHON) --version)"
 
 install-frontend: ## npm install in frontend/
 	cd "$(FRONTEND)" && npm install
